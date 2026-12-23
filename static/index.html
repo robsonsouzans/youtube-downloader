@@ -239,8 +239,12 @@
         <p>Menos downloads ao mesmo tempo evitam que o YouTube bloqueie por excesso de pedidos. Se ele bloquear, o lote pausa e retoma sozinho.</p>
         <select id="parallel" class="field" aria-label="Simultâneos"></select>
       </div>
+      <div class="kpi">
+        <h3>Cookies do YouTube</h3>
+        <p id="cookieTxt">Verificando…</p>
+      </div>
       <div class="kpi" id="loginCard">
-        <h3>Login do YouTube</h3>
+        <h3>Login pelo navegador</h3>
         <p>Usa a conta que já está logada no navegador e reduz bastante os bloqueios. Firefox é o mais confiável; Chrome e Edge podem falhar no Windows.</p>
         <select id="browser" class="field" aria-label="Navegador">
           <option value="">Não usar</option><option value="firefox">Firefox</option><option value="edge">Edge</option><option value="chrome">Chrome</option><option value="brave">Brave</option>
@@ -299,6 +303,11 @@ fetch('/api/config').then(r => r.json()).then(c => {
   const saved = store.get('parallel', c.parallel);
   $('#parallel').innerHTML = opts.map(x => `<option value="${x}" ${x === saved ? 'selected' : ''}>${x} ao mesmo tempo${x === c.parallel ? ' (recomendado)' : ''}</option>`).join('');
   updateCloudSave();
+  const ck = c.cookies || {};
+  $('#cookieTxt').innerHTML = ck.count
+    ? `<b style="color:var(--ok)">Ativos:</b> ${ck.count} cookies do YouTube lidos de ${ck.source === 'YT_COOKIES' ? 'YT_COOKIES' : 'cookies.txt'}. Bem menos bloqueios.`
+    : cloud ? 'Nenhum. Configure a variável YT_COOKIES no Vercel (passo a passo no README).'
+            : 'Nenhum. Coloque um cookies.txt na pasta do app (a mesma do Iniciar.bat) e reabra o Ressoa. Só os cookies do YouTube são usados.';
 });
 $('#parallel').onchange = e => store.set('parallel', +e.target.value);
 $('#browser').onchange = e => store.set('browser', e.target.value);
@@ -465,7 +474,6 @@ async function startCloud(playlists) {
 }
 
 let pauseUntil = 0, blocks = 0;
-const BACKOFF = [300, 600, 1200, 1800];
 async function runCloud(queue) {
   clearInterval(pollTimer);
   pollTimer = setInterval(() => { job.pauseLeft = Math.max(0, Math.round((pauseUntil - Date.now()) / 1000)); renderJob(); }, 500);
@@ -476,10 +484,11 @@ async function runCloud(queue) {
       while (true) {
         while (Date.now() < pauseUntil) await new Promise(r => setTimeout(r, 1000));
         await fetchOne(t);
-        if (t.status === 'erro' && /bloqueou|Muitos pedidos/.test(t.error) && blocks < BACKOFF.length) {
-          if (Date.now() >= pauseUntil) pauseUntil = Date.now() + BACKOFF[blocks++] * 1000;
-          Object.assign(t, {status: 'na fila', error: 'Aguardando o YouTube liberar'});
-          continue;
+        if (t.status === 'erro' && /bloqueou|Muitos pedidos/.test(t.error)) {
+          // Na nuvem o bloqueio é do IP do servidor e não passa esperando: para o lote e explica
+          Object.assign(t, {status: 'na fila', error: ''});
+          job.cancelled = true; job.blocked = true;
+          break;
         }
         if (t.status === 'concluído') blocks = 0;
         break;
@@ -545,7 +554,7 @@ $('#retryBtn').onclick = async () => {
   let count = 0;
   if (cfg.mode === 'cloud') {
     const q = job.tasks.filter(t => (t.status === 'erro' && !t.permanent) || t.status === 'na fila');
-    count = q.length; job.cancelled = false; blocks = 0; pauseUntil = 0;
+    count = q.length; job.cancelled = false; job.blocked = false; blocks = 0; pauseUntil = 0;
     if (count) runCloud(q);
   } else {
     const r = await (await fetch(`/api/jobs/${jobId}/retry`, {method:'POST'})).json();
@@ -564,7 +573,7 @@ function renderJob() {
   const running = isRunning(), todo = t.length - c('pulado');
   if (!tab || (!running && tab === 'ativos' && !c('ativos'))) tab = TABS.find(([k]) => c(k))?.[0] || 'ativos';
 
-  $('#dlTitle').textContent = running ? (job.pauseLeft ? 'Pausado pelo YouTube.' : 'Baixando…') : 'Lote finalizado.';
+  $('#dlTitle').textContent = job.blocked ? 'Bloqueado pelo YouTube.' : running ? (job.pauseLeft ? 'Pausado pelo YouTube.' : 'Baixando…') : 'Lote finalizado.';
   $('#dlSub').textContent = `${job.format.toUpperCase()} · ${job.parallel} ao mesmo tempo · salvando em ${job.outDir}`;
   $('#dReady').textContent = n(c('ok'));
   $('#dReadySub').textContent = `de ${n(todo)} para baixar`;
@@ -576,7 +585,12 @@ function renderJob() {
   $('#dErrSub').textContent = c('erro') ? (perm === c('erro') ? 'removidos do YouTube' : `${c('erro') - perm} podem ser tentados de novo`) : 'nenhum';
   $('#progBar').style.width = todo ? (100 * (c('ok') + c('erro')) / todo) + '%' : '100%';
 
-  $('#banner').innerHTML = job.pauseLeft
+  $('#banner').innerHTML = job.blocked
+    ? `<div class="banner warn">${cfg.cookies?.count
+        ? 'O YouTube está bloqueando este servidor mesmo com os cookies. Servidores em nuvem são bloqueados com frequência: para lotes, use o Ressoa no seu computador. Você pode tentar de novo mais tarde.'
+        : 'O YouTube bloqueou este servidor. Configure a variável YT_COOKIES no Vercel (veja o README) ou use o Ressoa no seu computador.'}
+        <button class="btn ghost sm" style="margin-left:auto" onclick="$('#retryBtn').click()">Tentar de novo</button></div>`
+    : job.pauseLeft
     ? `<div class="banner warn"><span class="spinner"></span> O YouTube pediu uma pausa por excesso de pedidos. Retomando sozinho em ${fmtClock(job.pauseLeft)}. Seus downloads estão salvos.</div>`
     : !running && c('ok') + c('pulado') === t.length ? `<div class="banner ok">Tudo pronto. Nada ficou para trás.</div>` : '';
 

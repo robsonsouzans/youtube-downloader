@@ -5,7 +5,7 @@
     "api/index.py": {
       "maxDuration": 300,
       "memory": 2048,
-      "excludeFiles": "{Iniciar.bat,README.md,LICENSE,docs/**}"
+      "excludeFiles": "{*.bat,filtrar_cookies.py,README.md,LICENSE,cookies*.txt}"
     }
   },
   "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]

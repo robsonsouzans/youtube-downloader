@@ -80,16 +80,46 @@ HAS_FFPROBE = bool(FFMPEG is None and shutil.which("ffprobe")) or bool(
     FFMPEG and os.path.isdir(FFMPEG) and glob.glob(os.path.join(FFMPEG, "ffprobe*")))
 
 
+LOCAL_COOKIES = os.path.join(BASE_DIR, "cookies.txt")
+COOKIE_TMP = os.path.join(tempfile.gettempdir(), "ressoa-cookies")
+
+
+def youtube_cookies(text):
+    """Mantém só as linhas de cookies do YouTube de um arquivo Netscape (descarta outros sites)."""
+    lines = []
+    for line in text.splitlines():
+        domain = line.split("\t", 1)[0].removeprefix("#HttpOnly_").lstrip(".")
+        if line.count("\t") >= 6 and (domain == "youtube.com" or domain.endswith(".youtube.com")):
+            lines.append(line)
+    return lines
+
+
+def cookie_source():
+    """Cookies do YouTube: variável YT_COOKIES (Vercel) ou arquivo cookies.txt ao lado do app.py."""
+    if os.environ.get("YT_COOKIES"):
+        return "YT_COOKIES", youtube_cookies(os.environ["YT_COOKIES"])
+    if os.path.isfile(LOCAL_COOKIES):
+        with open(LOCAL_COOKIES, encoding="utf-8", errors="ignore") as f:
+            return "cookies.txt", youtube_cookies(f.read())
+    return None, []
+
+
 def cookie_file():
-    """Opcional: cookies do YouTube (formato Netscape) na variável YT_COOKIES.
-    Ajuda quando o YouTube pede 'confirme que você não é um robô' em servidores."""
-    data = os.environ.get("YT_COOKIES")
-    if not data:
+    """Cópia temporária, por download, só com os cookies do YouTube. Uma cópia por vez porque
+    o yt-dlp regrava o arquivo ao terminar, e downloads em paralelo não podem disputar o mesmo."""
+    _, lines = cookie_source()
+    if not lines:
         return None
-    path = os.path.join(tempfile.gettempdir(), "ressoa_cookies.txt")
-    if not os.path.exists(path):
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(data)
+    os.makedirs(COOKIE_TMP, exist_ok=True)
+    for old in glob.glob(os.path.join(COOKIE_TMP, "*.txt")):  # limpa cópias antigas
+        try:
+            if time.time() - os.path.getmtime(old) > 3600:
+                os.remove(old)
+        except OSError:
+            pass
+    path = os.path.join(COOKIE_TMP, uuid.uuid4().hex + ".txt")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("# Netscape HTTP Cookie File\n" + "\n".join(lines) + "\n")
     return path
 
 
@@ -97,8 +127,9 @@ def base_opts():
     opts = {"quiet": True, "no_warnings": True, "js_runtimes": JS_RUNTIMES, "cachedir": os.path.join(tempfile.gettempdir(), "ressoa-cache")}
     if FFMPEG:
         opts["ffmpeg_location"] = FFMPEG
-    if cookie_file():
-        opts["cookiefile"] = cookie_file()
+    cookies = cookie_file()
+    if cookies:
+        opts["cookiefile"] = cookies
     if os.environ.get("YT_PROXY"):
         opts["proxy"] = os.environ["YT_PROXY"]
     return opts
@@ -295,7 +326,7 @@ def media_opts(fmt, quality, browser=None):
         "max_sleep_interval": 6,
         "sleep_interval_requests": 1,
     }
-    if browser in BROWSERS:
+    if browser in BROWSERS and "cookiefile" not in opts:
         # Usa o login do YouTube que já está no navegador (bem menos bloqueios)
         opts["cookiesfrombrowser"] = (browser,)
     if fmt == "mp3":
@@ -349,7 +380,9 @@ def index():
 
 @app.get("/api/config")
 def config():
+    source, lines = cookie_source()
     return jsonify(app=APP_NAME, author=AUTHOR, mode="cloud" if CLOUD else "local",
+                   cookies={"source": source, "count": len(lines)},
                    outDir=None if CLOUD else DEFAULT_OUT, parallel=DEFAULT_PARALLEL, maxParallel=MAX_PARALLEL,
                    ffmpeg=bool(FFMPEG or shutil.which("ffmpeg")))
 
