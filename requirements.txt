@@ -1,0 +1,6 @@
+flask>=3.0
+yt-dlp[default]>=2026.12.12
+# FFmpeg embutido (no Vercel não existe FFmpeg instalado)
+imageio-ffmpeg>=0.8
+# Runtime JavaScript exigido pelo YouTube (no Vercel não há Node no runtime Python)
+deno>=2.9

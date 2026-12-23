@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Robson Souza">
+<meta name="description" content="Ressoa: baixe playlists, canais e vídeos do YouTube em MP3 ou MP4.">
+<title>Ressoa</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23e5484d'/%3E%3Cpath d='M8 18v-4M12 22V10M16 25V7M20 21v-10M24 17v-2' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#f3f1ec; --surface:#ffffff; --surface-2:#f7f5f1; --ink:#17181c; --muted:#6c6f77; --faint:#9a9da5;
+    --line:#e5e1d9; --accent:#e5484d; --accent-ink:#fff; --accent-soft:#fdecec;
+    --ok:#2a8f5b; --ok-soft:#e5f4ec; --warn:#b7790f; --warn-soft:#fbf1dc; --bad:#d23b40;
+    --dock:rgba(255,255,255,.78); --shadow:0 1px 2px rgba(20,20,30,.05), 0 8px 24px rgba(20,20,30,.06);
+    --dock-shadow:0 10px 40px rgba(20,20,30,.16), 0 1px 0 rgba(255,255,255,.6) inset;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg:#0f1013; --surface:#17181d; --surface-2:#1d1f25; --ink:#eceef1; --muted:#9a9ea8; --faint:#6d717b;
+      --line:#272a31; --accent:#f05a5e; --accent-soft:#3a1c1e; --ok:#4cc38a; --ok-soft:#163023; --warn:#e3a535; --warn-soft:#33270f;
+      --bad:#ff7a7e; --dock:rgba(28,30,36,.78); --shadow:0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
+      --dock-shadow:0 10px 40px rgba(0,0,0,.5), 0 1px 0 rgba(255,255,255,.05) inset; color-scheme: dark;
+    }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 Inter,system-ui,"Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; }
+  button, input, select, textarea { font:inherit; color:inherit; }
+  .wrap { max-width:1240px; margin:0 auto; padding:22px 24px 140px; }
+
+  /* Topo */
+  .top { display:flex; align-items:center; gap:12px; }
+  .brand { display:flex; align-items:center; gap:10px; font:700 19px/1 "Inter Tight",Inter,sans-serif; letter-spacing:-.02em; }
+  .mark { width:32px; height:32px; border-radius:10px; background:var(--accent); display:grid; place-items:center; }
+  .chip { font-size:12px; padding:4px 10px; border-radius:20px; background:var(--surface); border:1px solid var(--line); color:var(--muted); }
+  .avatar { margin-left:auto; width:34px; height:34px; border-radius:50%; background:var(--ink); color:var(--bg); display:grid; place-items:center; font-size:12px; font-weight:600; }
+
+  /* Saudação */
+  .hello { margin:38px 0 22px; }
+  .hello h1 { font:700 clamp(30px,5vw,46px)/1.05 "Inter Tight",Inter,sans-serif; letter-spacing:-.03em; margin:0 0 8px; }
+  .hello p { margin:0; color:var(--muted); font-size:16px; }
+
+  /* Link */
+  .linkbox { display:flex; gap:10px; background:var(--surface); border:1px solid var(--line); border-radius:20px; padding:10px; box-shadow:var(--shadow); }
+  .linkbox textarea { flex:1; border:0; outline:0; background:transparent; resize:none; padding:8px 10px; min-height:48px; font-size:15px; }
+  .btn { border:0; border-radius:14px; padding:12px 20px; font-weight:600; cursor:pointer; background:var(--accent); color:var(--accent-ink); white-space:nowrap; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .btn.ghost { background:var(--surface-2); color:var(--ink); border:1px solid var(--line); }
+  .btn.sm { padding:8px 14px; border-radius:11px; font-size:14px; }
+  .hint { color:var(--faint); font-size:13px; margin:10px 4px 0; }
+  .err { color:var(--bad); font-size:14px; margin:10px 4px 0; }
+
+  /* Números */
+  .kpis { display:grid; grid-template-columns:1.6fr 1fr 1fr 1fr; gap:14px; margin-top:22px; }
+  .kpi { background:var(--surface); border:1px solid var(--line); border-radius:20px; padding:18px 20px; box-shadow:var(--shadow); }
+  .kpi .lbl { font-size:13px; color:var(--muted); font-weight:500; }
+  .kpi .num { font:700 34px/1.1 "Inter Tight",Inter,sans-serif; letter-spacing:-.03em; margin-top:8px; font-variant-numeric:tabular-nums; }
+  .kpi .sub { font-size:13px; color:var(--muted); margin-top:4px; }
+  .kpi.hero { background:var(--ink); color:var(--bg); border-color:transparent; }
+  .kpi.hero .lbl, .kpi.hero .sub { color:color-mix(in srgb, var(--bg) 70%, transparent); }
+  .kpi.hero .num { font-size:64px; }
+
+  /* Cartões */
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:20px; box-shadow:var(--shadow); margin-top:18px; }
+  .card-h { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:14px 18px; border-bottom:1px solid var(--line); }
+  .card-h h2 { font-size:15px; margin:0; font-weight:600; }
+  .grow { flex:1; }
+  .seg { display:inline-flex; background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:3px; }
+  .seg button { border:0; background:none; padding:6px 14px; border-radius:9px; cursor:pointer; color:var(--muted); font-weight:600; font-size:14px; }
+  .seg button.on { background:var(--surface); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.12); }
+  select { background:var(--surface-2); border:1px solid var(--line); border-radius:11px; padding:7px 10px; font-size:14px; }
+  label.check { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--muted); cursor:pointer; }
+  input[type=checkbox] { width:18px; height:18px; accent-color:var(--accent); flex:none; cursor:pointer; }
+
+  .pl { display:flex; align-items:center; gap:14px; padding:12px 18px; border-top:1px solid var(--line); }
+  .pl:first-child { border-top:0; }
+  .pl img { width:88px; height:50px; object-fit:cover; border-radius:10px; background:var(--surface-2); flex:none; }
+  .pl .t { font-weight:600; line-height:1.3; }
+  .pl .m { color:var(--muted); font-size:13px; margin-top:2px; }
+  .tag { display:inline-block; font-size:11px; font-weight:600; padding:1px 8px; border-radius:20px; background:var(--surface-2); border:1px solid var(--line); color:var(--muted); margin-right:6px; }
+  .tag.red { background:var(--accent-soft); color:var(--accent); border-color:transparent; }
+  .more { margin-left:auto; border:0; background:none; color:var(--muted); cursor:pointer; font-size:13px; padding:6px 8px; border-radius:8px; }
+  .more:hover { background:var(--surface-2); }
+  .videos { display:none; padding:2px 18px 12px 50px; max-height:340px; overflow:auto; }
+  .videos.open { display:block; }
+  .videos label { display:flex; gap:10px; padding:5px 0; font-size:14px; cursor:pointer; }
+  .videos .off { color:var(--faint); text-decoration:line-through; }
+
+  /* Downloads */
+  .prog { height:8px; border-radius:6px; background:var(--surface-2); overflow:hidden; margin-top:14px; }
+  .prog i { display:block; height:100%; background:var(--accent); transition:width .4s; }
+  .banner { display:flex; gap:10px; align-items:center; padding:12px 16px; border-radius:14px; font-size:14px; margin-top:14px; }
+  .banner.warn { background:var(--warn-soft); color:var(--warn); }
+  .banner.ok { background:var(--ok-soft); color:var(--ok); }
+  .tabs { display:flex; gap:2px; flex-wrap:wrap; padding:0 12px; border-bottom:1px solid var(--line); }
+  .tabs button { border:0; background:none; cursor:pointer; padding:12px 12px 10px; color:var(--muted); font-weight:500; border-bottom:2px solid transparent; font-size:14px; }
+  .tabs button.on { color:var(--ink); border-bottom-color:var(--accent); }
+  .tabs .n { display:inline-block; min-width:22px; text-align:center; margin-left:6px; padding:0 6px; border-radius:20px; background:var(--surface-2); font-size:12px; font-variant-numeric:tabular-nums; }
+  .task { display:grid; grid-template-columns:1fr 150px 90px; gap:12px; align-items:center; padding:11px 18px; border-top:1px solid var(--line); font-size:14px; }
+  .task:first-child { border-top:0; }
+  .task .pln { color:var(--faint); font-size:12px; }
+  .task .why { font-size:12px; color:var(--muted); margin-top:2px; }
+  .task .why.bad { color:var(--bad); }
+  .bar { height:4px; border-radius:3px; background:var(--surface-2); margin-top:6px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--accent); transition:width .3s; }
+  .st { font-weight:500; } .st-concluído { color:var(--ok); } .st-erro { color:var(--bad); } .st-pulado { color:var(--faint); }
+  .st-iniciando, .st-convertendo { color:var(--warn); }
+  .spd { color:var(--faint); font-size:12px; text-align:right; font-variant-numeric:tabular-nums; }
+  .empty { padding:34px; text-align:center; color:var(--faint); }
+  .tools { display:flex; gap:10px; align-items:center; padding:10px 18px; border-bottom:1px solid var(--line); }
+
+  /* Ajustes */
+  .settings { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; margin-top:18px; }
+  .settings .kpi { display:flex; flex-direction:column; gap:10px; }
+  .settings h3 { margin:0; font-size:15px; }
+  .settings p { margin:0; font-size:13px; color:var(--muted); }
+  .field { width:100%; background:var(--surface-2); border:1px solid var(--line); border-radius:11px; padding:9px 11px; font-size:14px; }
+
+  /* Doca */
+  .dock { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); display:flex; align-items:center; gap:4px; padding:7px; border-radius:22px;
+          background:var(--dock); backdrop-filter:blur(18px) saturate(1.6); -webkit-backdrop-filter:blur(18px) saturate(1.6);
+          border:1px solid var(--line); box-shadow:var(--dock-shadow); z-index:10; max-width:calc(100% - 24px); }
+  .dock .it { position:relative; display:flex; flex-direction:column; align-items:center; gap:2px; border:0; background:none; cursor:pointer;
+              padding:7px 14px 5px; border-radius:15px; color:var(--muted); font-size:11px; font-weight:600; }
+  .dock .it svg { width:22px; height:22px; }
+  .dock .it.on { background:var(--surface); color:var(--ink); box-shadow:0 1px 4px rgba(0,0,0,.1); }
+  .dock .badge { position:absolute; top:3px; right:8px; min-width:17px; height:17px; padding:0 5px; border-radius:9px; background:var(--accent); color:#fff; font-size:10px; display:grid; place-items:center; }
+  .dock .sep { width:1px; align-self:stretch; background:var(--line); margin:6px 4px; }
+  .dock .go { border-radius:15px; padding:12px 18px; }
+
+  .foot { text-align:center; color:var(--faint); font-size:12px; margin-top:40px; }
+  .spinner { display:inline-block; width:14px; height:14px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:s .8s linear infinite; vertical-align:-2px; }
+  @keyframes s { to { transform:rotate(360deg); } }
+  [hidden] { display:none !important; }
+
+  @media (max-width:860px) { .kpis { grid-template-columns:1fr 1fr; } .kpi.hero { grid-column:1 / -1; } }
+  @media (max-width:600px) {
+    .wrap { padding:16px 16px 150px; }
+    .linkbox { flex-direction:column; }
+    .task { grid-template-columns:1fr 90px; } .spd { display:none; }
+    .videos { padding-left:18px; }
+    .pl img { width:64px; height:36px; }
+    .dock .it { padding:7px 10px 5px; } .dock .go { padding:12px 12px; }
+    .kpi.hero .num { font-size:48px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <span class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M4 13v-2M8 17V7M12 20V4M16 16V8M20 12.5v-1"/></svg></span>
+      Ressoa
+    </div>
+    <span class="chip" id="modeChip">…</span>
+    <div class="avatar" title="Robson Souza">RS</div>
+  </header>
+
+  <!-- INÍCIO -->
+  <section id="view-home">
+    <div class="hello">
+      <h1 id="greet">Olá.</h1>
+      <p id="greetSub">Cole um link do YouTube. Canal, playlist, vídeo ou Shorts: eu reconheço sozinho.</p>
+    </div>
+    <div class="linkbox">
+      <textarea id="url" rows="1" placeholder="Cole aqui um ou vários links, um por linha"></textarea>
+      <button class="btn" id="scanBtn">Buscar</button>
+    </div>
+    <div class="hint">Ctrl+Enter também busca. Canal traz todas as playlists e todos os vídeos.</div>
+    <div id="scanErr" class="err" hidden></div>
+
+    <div id="results" hidden>
+      <div class="kpis">
+        <div class="kpi hero"><div class="lbl">Vídeos únicos</div><div class="num" id="kUnique">0</div><div class="sub" id="kUniqueSub"></div></div>
+        <div class="kpi"><div class="lbl">Selecionados</div><div class="num" id="kSel">0</div><div class="sub" id="kSelSub"></div></div>
+        <div class="kpi"><div class="lbl">Repetições evitadas</div><div class="num" id="kDup">0</div><div class="sub">mesma música em várias listas</div></div>
+        <div class="kpi"><div class="lbl">Indisponíveis</div><div class="num" id="kOff">0</div><div class="sub">removidos do YouTube</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">
+          <label class="check"><input type="checkbox" id="all" checked> Todas</label>
+          <div class="grow"></div>
+          <div class="seg" id="fmt"><button data-v="mp3" class="on">MP3</button><button data-v="mp4">MP4</button></div>
+          <select id="quality" aria-label="Qualidade"></select>
+        </div>
+        <div id="list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DOWNLOADS -->
+  <section id="view-downloads" hidden>
+    <div class="hello">
+      <h1 id="dlTitle">Nenhum download ainda.</h1>
+      <p id="dlSub">Busque um link em Início e toque em Baixar na doca.</p>
+    </div>
+    <div id="dlBody" hidden>
+      <div class="kpis">
+        <div class="kpi hero"><div class="lbl">Prontos</div><div class="num" id="dReady">0</div><div class="sub" id="dReadySub"></div></div>
+        <div class="kpi"><div class="lbl">Em andamento</div><div class="num" id="dRun">0</div><div class="sub" id="dRunSub"></div></div>
+        <div class="kpi"><div class="lbl">Pulados</div><div class="num" id="dSkip">0</div><div class="sub">já existiam ou repetidos</div></div>
+        <div class="kpi"><div class="lbl">Erros</div><div class="num" id="dErr">0</div><div class="sub" id="dErrSub"></div></div>
+      </div>
+      <div id="banner"></div>
+      <div class="prog"><i id="progBar" style="width:0"></i></div>
+      <div class="card">
+        <div class="tabs" id="tabs"></div>
+        <div class="tools" id="tools" hidden>
+          <button class="btn ghost sm" id="retryBtn">Tentar erros de novo</button>
+          <span class="hint" style="margin:0" id="retryNote"></span>
+        </div>
+        <div id="tasks"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- AJUSTES -->
+  <section id="view-settings" hidden>
+    <div class="hello"><h1>Ajustes</h1><p>Onde salvar, ritmo dos downloads e login do YouTube.</p></div>
+    <div class="settings">
+      <div class="kpi">
+        <h3>Onde salvar</h3>
+        <div id="saveLocal" hidden>
+          <p>Pasta no seu computador. Cada playlist vira uma subpasta.</p>
+          <input id="outDir" class="field" style="margin-top:10px">
+          <button class="btn ghost sm" id="openBtn" style="margin-top:10px">Abrir pasta</button>
+        </div>
+        <div id="saveCloud" hidden>
+          <p id="saveCloudTxt"></p>
+          <button class="btn ghost sm" id="pickBtn" style="margin-top:10px">Escolher pasta Downloads</button>
+        </div>
+      </div>
+      <div class="kpi">
+        <h3>Ritmo</h3>
+        <p>Menos downloads ao mesmo tempo evitam que o YouTube bloqueie por excesso de pedidos. Se ele bloquear, o lote pausa e retoma sozinho.</p>
+        <select id="parallel" class="field" aria-label="Simultâneos"></select>
+      </div>
+      <div class="kpi" id="loginCard">
+        <h3>Login do YouTube</h3>
+        <p>Usa a conta que já está logada no navegador e reduz bastante os bloqueios. Firefox é o mais confiável; Chrome e Edge podem falhar no Windows.</p>
+        <select id="browser" class="field" aria-label="Navegador">
+          <option value="">Não usar</option><option value="firefox">Firefox</option><option value="edge">Edge</option><option value="chrome">Chrome</option><option value="brave">Brave</option>
+        </select>
+      </div>
+      <div class="kpi">
+        <h3>Sobre</h3>
+        <p><b>Ressoa</b>: suas playlists do YouTube, offline, em MP3 ou MP4.</p>
+        <p>Feito por <b>Robson Souza</b>.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="foot">Ressoa · por Robson Souza · Baixe apenas conteúdo que você tem direito de baixar.</div>
+</div>
+
+<nav class="dock" aria-label="Navegação">
+  <button class="it on" data-view="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Início</button>
+  <button class="it" data-view="downloads"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>Downloads<span class="badge" id="dockBadge" hidden></span></button>
+  <button class="it" data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Ajustes</button>
+  <span class="sep"></span>
+  <button class="btn go" id="dlBtn" disabled>Baixar</button>
+</nav>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dur = s => s ? `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}` : '';
+const n = x => Number(x).toLocaleString('pt-BR');
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('ressoa:' + k)) ?? d; } catch { return d; } },
+                set(k, v) { try { localStorage.setItem('ressoa:' + k, JSON.stringify(v)); } catch {} } };
+// Mesma regra do servidor: ignora maiúsculas, acentos e pontuação
+const titleKey = s => (s || '').normalize('NFKC').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const safeName = s => (s || 'Sem titulo').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/^[ .]+|[ .]+$/g, '').slice(0, 150) || 'Sem titulo';
+
+let cfg = {}, data = null, fmt = 'mp3', job = null, jobId = null, tab = null, pollTimer = null, dirHandle = null;
+const QUAL = {
+  mp3: [['320','320 kbps'],['256','256 kbps'],['192','192 kbps']],
+  mp4: [['best','Melhor qualidade'],['2160','Até 4K'],['1080','Até 1080p'],['720','Até 720p']],
+};
+
+// ---------- início ----------
+const h = new Date().getHours();
+$('#greet').textContent = h < 5 ? 'Boa madrugada.' : h < 12 ? 'Bom dia.' : h < 18 ? 'Boa tarde.' : 'Boa noite.';
+function setQuality() { $('#quality').innerHTML = QUAL[fmt].map(([v,l]) => `<option value="${v}">${l}</option>`).join(''); }
+setQuality();
+
+fetch('/api/config').then(r => r.json()).then(c => {
+  cfg = c;
+  const cloud = c.mode === 'cloud';
+  $('#modeChip').textContent = cloud ? 'Na nuvem' : 'No seu PC';
+  $('#outDir').value = store.get('outDir', c.outDir || '');
+  $('#saveLocal').hidden = cloud; $('#saveCloud').hidden = !cloud; $('#loginCard').hidden = cloud;
+  $('#browser').value = store.get('browser', '');
+  const opts = [1,2,3,4,6,8].filter(x => x <= c.maxParallel);
+  const saved = store.get('parallel', c.parallel);
+  $('#parallel').innerHTML = opts.map(x => `<option value="${x}" ${x === saved ? 'selected' : ''}>${x} ao mesmo tempo${x === c.parallel ? ' (recomendado)' : ''}</option>`).join('');
+  updateCloudSave();
+});
+$('#parallel').onchange = e => store.set('parallel', +e.target.value);
+$('#browser').onchange = e => store.set('browser', e.target.value);
+$('#outDir').onchange = e => store.set('outDir', e.target.value);
+$('#openBtn').onclick = () => fetch('/api/open-folder', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({path: $('#outDir').value})});
+
+$('#url').addEventListener('input', e => { e.target.rows = Math.min(6, Math.max(1, e.target.value.split('\n').length)); });
+$('#url').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#scanBtn').click(); };
+
+$('#fmt').onclick = e => {
+  if (!e.target.dataset.v) return;
+  fmt = e.target.dataset.v;
+  document.querySelectorAll('#fmt button').forEach(b => b.classList.toggle('on', b === e.target));
+  setQuality();
+};
+
+$('#scanBtn').onclick = async () => {
+  const btn = $('#scanBtn');
+  if (!$('#url').value.trim()) { showErr('Cole pelo menos um link do YouTube.'); return; }
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Buscando';
+  showErr('');
+  try {
+    const r = await fetch('/api/scan', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url: $('#url').value})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    data = j; render();
+    if (j.errors?.length) showErr('Alguns links falharam: ' + j.errors.join(' · '));
+  } catch (e) { showErr(e.message); }
+  btn.disabled = false; btn.textContent = 'Buscar';
+};
+function showErr(m) { $('#scanErr').textContent = m; $('#scanErr').hidden = !m; }
+
+function render() {
+  $('#results').hidden = false;
+  const all = data.playlists.flatMap(p => p.videos);
+  $('#kUnique').textContent = n(data.unique);
+  $('#kUniqueSub').textContent = `em ${data.playlists.length} lista(s), ${n(data.total)} itens no total`;
+  $('#kDup').textContent = n(data.total - data.unique);
+  $('#kOff').textContent = n(new Set(all.filter(v => v.unavailable).map(v => v.id)).size);
+  $('#greetSub').textContent = `Encontrei ${n(data.unique)} vídeos diferentes. Escolha o que baixar e toque em Baixar na doca.`;
+  $('#list').innerHTML = data.playlists.map((p, i) => `
+    <div class="pl">
+      <input type="checkbox" class="plcb" data-i="${i}" checked aria-label="Selecionar ${esc(p.title)}">
+      ${p.thumbnail ? `<img src="${esc(p.thumbnail)}" alt="" loading="lazy">` : ''}
+      <div><div class="t">${esc(p.title)}</div><div class="m"><span class="tag ${p.kind === 'Playlist' ? '' : 'red'}">${esc(p.kind)}</span>${p.videos.length} vídeo(s)</div></div>
+      <button class="more" data-i="${i}">ver vídeos ▾</button>
+    </div>
+    <div class="videos" id="v${i}">
+      ${p.videos.map((v, k) => `<label><input type="checkbox" class="vcb" data-i="${i}" data-k="${k}" ${v.unavailable ? '' : 'checked'}> <span class="${v.unavailable ? 'off' : ''}">${esc(v.title)}</span> <span class="hint" style="margin:0">${dur(v.duration)}</span></label>`).join('')}
+    </div>`).join('');
+  updateCount();
+}
+
+$('#list').onclick = e => { if (e.target.classList.contains('more')) $('#v' + e.target.dataset.i).classList.toggle('open'); };
+$('#list').onchange = e => {
+  if (e.target.classList.contains('plcb')) {
+    document.querySelectorAll(`.vcb[data-i="${e.target.dataset.i}"]`).forEach(c => {
+      c.checked = e.target.checked && !data.playlists[e.target.dataset.i].videos[c.dataset.k].unavailable;
+    });
+  } else if (e.target.classList.contains('vcb')) {
+    const i = e.target.dataset.i, vs = [...document.querySelectorAll(`.vcb[data-i="${i}"]`)];
+    const pl = document.querySelector(`.plcb[data-i="${i}"]`);
+    pl.checked = vs.some(c => c.checked); pl.indeterminate = pl.checked && !vs.every(c => c.checked);
+  }
+  updateCount();
+};
+$('#all').onchange = e => {
+  document.querySelectorAll('.plcb').forEach(c => { c.checked = e.target.checked; c.indeterminate = false; c.dispatchEvent(new Event('change', {bubbles:true})); });
+};
+
+function selected() {
+  if (!data) return [];
+  return data.playlists.map((p, i) => ({
+    title: p.title,
+    videos: p.videos.filter((_, k) => document.querySelector(`.vcb[data-i="${i}"][data-k="${k}"]`)?.checked),
+  })).filter(p => p.videos.length);
+}
+function updateCount() {
+  const s = selected(), ids = new Set(s.flatMap(p => p.videos.map(v => v.id)));
+  $('#kSel').textContent = n(ids.size);
+  $('#kSelSub').textContent = `de ${s.length} lista(s)`;
+  $('#dlBtn').disabled = ids.size === 0;
+  $('#dlBtn').textContent = ids.size ? `Baixar ${n(ids.size)}` : 'Baixar';
+}
+
+// ---------- doca ----------
+function show(view) {
+  ['home', 'downloads', 'settings'].forEach(v => $('#view-' + v).hidden = v !== view);
+  document.querySelectorAll('.dock .it').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+  window.scrollTo({top: 0});
+}
+document.querySelectorAll('.dock .it').forEach(b => b.onclick = () => show(b.dataset.view));
+
+$('#dlBtn').onclick = async () => {
+  const playlists = selected();
+  if (!playlists.length) return;
+  tab = null;
+  if (cfg.mode === 'cloud') {
+    if (!dirHandle && 'showDirectoryPicker' in window && !store.get('skipPicker', false)) {
+      try { await pickDir(); } catch { /* cancelou: baixa pelo navegador */ }
+    }
+    startCloud(playlists);
+  } else {
+    const body = {playlists, format: fmt, quality: $('#quality').value, outDir: $('#outDir').value,
+                  parallel: +$('#parallel').value, browser: $('#browser').value};
+    const r = await fetch('/api/download', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if (!r.ok) { showErr(j.error); return; }
+    jobId = j.jobId; startPolling();
+  }
+  show('downloads');
+};
+
+// ---------- downloads: modo local (o servidor baixa) ----------
+function startPolling() { clearInterval(pollTimer); poll(); pollTimer = setInterval(poll, 1000); }
+async function poll() {
+  try { job = await (await fetch('/api/jobs/' + jobId)).json(); } catch { return; }
+  renderJob();
+  if (!isRunning()) clearInterval(pollTimer);
+}
+
+// ---------- downloads: modo nuvem (o navegador salva) ----------
+async function pickDir() {
+  dirHandle = await window.showDirectoryPicker({id: 'ressoa', mode: 'readwrite', startIn: 'downloads'});
+  updateCloudSave();
+}
+$('#pickBtn').onclick = () => pickDir().catch(() => {});
+function updateCloudSave() {
+  if (cfg.mode !== 'cloud') return;
+  const fs = 'showDirectoryPicker' in window;
+  $('#pickBtn').hidden = !fs;
+  $('#saveCloudTxt').textContent = !fs
+    ? 'Os arquivos vão para a pasta Downloads do seu navegador. Na primeira vez, permita vários downloads quando o navegador perguntar.'
+    : dirHandle ? `Salvando em "${dirHandle.name}", uma subpasta por playlist. Arquivos que já estão lá são pulados.`
+                : 'Escolha a sua pasta Downloads: o app grava uma subpasta por playlist e pula o que já existe. Sem escolher, vai para os Downloads do navegador.';
+}
+
+async function existingInDir(handle, ext, keys = new Set()) {
+  for await (const [name, hd] of handle.entries()) {
+    if (hd.kind === 'directory') await existingInDir(hd, ext, keys);
+    else if (name.toLowerCase().endsWith('.' + ext)) keys.add(titleKey(name.slice(0, -ext.length - 1)));
+  }
+  return keys;
+}
+
+async function startCloud(playlists) {
+  const f = fmt, quality = $('#quality').value, parallel = +$('#parallel').value;
+  const onDisk = dirHandle ? await existingInDir(dirHandle, f) : new Set();
+  const doneIds = new Set(store.get('done:' + f, []));
+  const seenIds = {}, seenTitles = {}, tasks = [];
+  for (const p of playlists) for (const v of p.videos) {
+    const key = titleKey(v.title) || v.id;
+    const t = {vid: v.id, title: v.title, url: v.url, playlist: p.title, status: 'na fila', progress: 0, speed: '', error: ''};
+    if (seenIds[v.id]) Object.assign(t, {status: 'pulado', error: `Repetido (já está em ${seenIds[v.id]})`});
+    else if (doneIds.has(v.id)) Object.assign(t, {status: 'pulado', error: 'Já baixado antes neste navegador'});
+    else if (onDisk.has(key)) Object.assign(t, {status: 'pulado', error: 'Já existe na pasta'});
+    else if (seenTitles[key]) Object.assign(t, {status: 'pulado', error: `Mesmo título já está em ${seenTitles[key]}`});
+    seenIds[v.id] ??= p.title; seenTitles[key] ??= p.title;
+    tasks.push(t);
+  }
+  job = {tasks, format: f, quality, parallel, pauseLeft: 0, cancelled: false,
+         outDir: dirHandle ? dirHandle.name : 'Downloads do navegador'};
+  runCloud(tasks.filter(t => t.status === 'na fila'));
+}
+
+let pauseUntil = 0, blocks = 0;
+const BACKOFF = [300, 600, 1200, 1800];
+async function runCloud(queue) {
+  clearInterval(pollTimer);
+  pollTimer = setInterval(() => { job.pauseLeft = Math.max(0, Math.round((pauseUntil - Date.now()) / 1000)); renderJob(); }, 500);
+  let i = 0;
+  const worker = async () => {
+    while (i < queue.length && !job.cancelled) {
+      const t = queue[i++];
+      while (true) {
+        while (Date.now() < pauseUntil) await new Promise(r => setTimeout(r, 1000));
+        await fetchOne(t);
+        if (t.status === 'erro' && /bloqueou|Muitos pedidos/.test(t.error) && blocks < BACKOFF.length) {
+          if (Date.now() >= pauseUntil) pauseUntil = Date.now() + BACKOFF[blocks++] * 1000;
+          Object.assign(t, {status: 'na fila', error: 'Aguardando o YouTube liberar'});
+          continue;
+        }
+        if (t.status === 'concluído') blocks = 0;
+        break;
+      }
+    }
+  };
+  await Promise.all(Array.from({length: job.parallel}, worker));
+  job.pauseLeft = 0; renderJob(); clearInterval(pollTimer);
+}
+
+async function fetchOne(t) {
+  Object.assign(t, {status: 'iniciando', progress: 0, speed: '', error: ''});
+  const qs = new URLSearchParams({url: t.url, format: job.format, quality: job.quality});
+  try {
+    const res = await fetch('/api/file?' + qs);
+    if (!res.ok) {
+      let j = {}; try { j = await res.json(); } catch {}
+      Object.assign(t, {status: 'erro', error: j.error || `Erro ${res.status} no servidor`, permanent: !!j.permanent});
+      return;
+    }
+    const name = decodeURIComponent(res.headers.get('X-Filename') || `${safeName(t.title)}.${job.format}`);
+    const total = +res.headers.get('Content-Length') || 0;
+    t.status = 'baixando';
+    const reader = res.body.getReader(), chunks = [], t0 = performance.now();
+    let got = 0;
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      chunks.push(value); got += value.length;
+      t.progress = total ? Math.round(got * 1000 / total) / 10 : 0;
+      t.speed = (got / 1048576 / ((performance.now() - t0) / 1000)).toFixed(1) + ' MB/s';
+    }
+    const blob = new Blob(chunks, {type: job.format === 'mp3' ? 'audio/mpeg' : 'video/mp4'});
+    if (dirHandle) {
+      const sub = await dirHandle.getDirectoryHandle(safeName(t.playlist), {create: true});
+      const w = await (await sub.getFileHandle(name, {create: true})).createWritable();
+      await w.write(blob); await w.close();
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
+    const done = new Set(store.get('done:' + job.format, [])); done.add(t.vid); store.set('done:' + job.format, [...done]);
+    Object.assign(t, {status: 'concluído', progress: 100, speed: ''});
+  } catch (e) {
+    Object.assign(t, {status: 'erro', error: 'Conexão falhou; tente de novo'});
+  }
+}
+
+// ---------- abas e resumo ----------
+const ACTIVE = ['iniciando', 'baixando', 'convertendo'];
+const TABS = [
+  ['ativos', 'Em andamento', x => ACTIVE.includes(x.status)],
+  ['fila', 'Fila', x => x.status === 'na fila'],
+  ['ok', 'Concluídos', x => x.status === 'concluído'],
+  ['erro', 'Erros', x => x.status === 'erro'],
+  ['pulado', 'Pulados', x => x.status === 'pulado'],
+];
+const isRunning = () => job && !job.cancelled && job.tasks.some(x => x.status === 'na fila' || ACTIVE.includes(x.status));
+
+$('#tabs').onclick = e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.t; renderJob(); } };
+$('#retryBtn').onclick = async () => {
+  let count = 0;
+  if (cfg.mode === 'cloud') {
+    const q = job.tasks.filter(t => (t.status === 'erro' && !t.permanent) || t.status === 'na fila');
+    count = q.length; job.cancelled = false; blocks = 0; pauseUntil = 0;
+    if (count) runCloud(q);
+  } else {
+    const r = await (await fetch(`/api/jobs/${jobId}/retry`, {method:'POST'})).json();
+    count = r.retried; if (count) startPolling();
+  }
+  $('#retryNote').textContent = count ? `${count} de volta para a fila.` : 'Nada para tentar de novo: vídeos removidos do YouTube não voltam.';
+  if (count) tab = 'ativos';
+};
+
+function fmtClock(s) { return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+
+function renderJob() {
+  if (!job) return;
+  $('#dlBody').hidden = false;
+  const t = job.tasks, g = Object.fromEntries(TABS.map(([k, , f]) => [k, t.filter(f)])), c = k => g[k].length;
+  const running = isRunning(), todo = t.length - c('pulado');
+  if (!tab || (!running && tab === 'ativos' && !c('ativos'))) tab = TABS.find(([k]) => c(k))?.[0] || 'ativos';
+
+  $('#dlTitle').textContent = running ? (job.pauseLeft ? 'Pausado pelo YouTube.' : 'Baixando…') : 'Lote finalizado.';
+  $('#dlSub').textContent = `${job.format.toUpperCase()} · ${job.parallel} ao mesmo tempo · salvando em ${job.outDir}`;
+  $('#dReady').textContent = n(c('ok'));
+  $('#dReadySub').textContent = `de ${n(todo)} para baixar`;
+  $('#dRun').textContent = n(c('ativos'));
+  $('#dRunSub').textContent = `${n(c('fila'))} na fila`;
+  $('#dSkip').textContent = n(c('pulado'));
+  const perm = g.erro.filter(x => x.permanent).length;
+  $('#dErr').textContent = n(c('erro'));
+  $('#dErrSub').textContent = c('erro') ? (perm === c('erro') ? 'removidos do YouTube' : `${c('erro') - perm} podem ser tentados de novo`) : 'nenhum';
+  $('#progBar').style.width = todo ? (100 * (c('ok') + c('erro')) / todo) + '%' : '100%';
+
+  $('#banner').innerHTML = job.pauseLeft
+    ? `<div class="banner warn"><span class="spinner"></span> O YouTube pediu uma pausa por excesso de pedidos. Retomando sozinho em ${fmtClock(job.pauseLeft)}. Seus downloads estão salvos.</div>`
+    : !running && c('ok') + c('pulado') === t.length ? `<div class="banner ok">Tudo pronto. Nada ficou para trás.</div>` : '';
+
+  const badge = c('ativos') + c('fila');
+  $('#dockBadge').hidden = !badge; $('#dockBadge').textContent = badge > 99 ? '99+' : badge;
+
+  $('#tabs').innerHTML = TABS.map(([k, label]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${label}<span class="n">${n(c(k))}</span></button>`).join('');
+  $('#tools').hidden = !(tab === 'erro' && c('erro'));
+  const list = g[tab].slice(0, 300);
+  $('#tasks').innerHTML = list.length ? list.map(x => {
+    const st = x.status === 'baixando' ? `baixando ${x.progress}%` : x.status === 'iniciando' ? 'preparando' : x.status;
+    const showBar = ACTIVE.includes(x.status);
+    return `<div class="task">
+      <div><div>${esc(x.title)}</div><div class="pln">${esc(x.playlist)}</div>
+        ${x.error ? `<div class="why ${x.status === 'erro' ? 'bad' : ''}">${esc(x.error)}</div>` : ''}
+        ${showBar ? `<div class="bar"><i style="width:${x.progress}%"></i></div>` : ''}</div>
+      <div class="st st-${x.status}">${st}</div>
+      <div class="spd">${esc(x.status === 'baixando' ? x.speed : '')}</div>
+    </div>`;
+  }).join('') + (g[tab].length > 300 ? `<div class="empty">e mais ${n(g[tab].length - 300)}…</div>` : '')
+  : `<div class="empty">Nada aqui.</div>`;
+}
+</script>
+</body>
+</html>

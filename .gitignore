@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.env.*
+.vercel/
+*.mp3
+*.mp4
+*.webm
+*.m4a
+.baixados_*.txt
+cookies*.txt
+.DS_Store
+Thumbs.db
